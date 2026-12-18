@@ -1,12 +1,8 @@
 """JSON endpoints behind the dashboard (``static/index.html``).
 
-    GET /api/entries   - most recent log lines (optionally after a given id,
-                         or within a start/end time range)
-    GET /api/stats     - bucketed counts, latency and top-N breakdowns
-
-These are the same endpoints, query parameters and response shapes as the
-original Postgres-backed dashboard, so ``static/app.js`` is unchanged apart
-from the page title. Only the data source differs: a local SQLite file.
+GET /api/entries   - most recent log lines (optionally after a given id,
+                     or within a start/end time range)
+GET /api/stats     - bucketed counts, latency and top-N breakdowns
 """
 
 from __future__ import annotations

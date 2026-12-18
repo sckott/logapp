@@ -1,6 +1,8 @@
 # logapp
 
-A small [Litestar](https://litestar.dev/) web app that logs its own traffic and serves a dashboard for looking at those logs. It needs no database server, credentials, or network access beyond loading Chart.js from a CDN in the browser.
+A small [Litestar](https://litestar.dev/) based web app that logs its own traffic and serves a dashboard for looking at those logs. It needs no database server, credentials, or network access.
+
+The purpose of this app is to demonstrate a vibe coded app for viewing logs from other apps/services.
 
 Everything runs in one process:
 
@@ -54,6 +56,7 @@ uv run python -c "import httpx2; print(httpx2.get('http://127.0.0.1:8000/items/9
 | `app/traffic.py`            | Background random-request generator                        |
 | `app/seed.py`               | Synthetic history for the History tab                      |
 | `static/`                   | Dashboard HTML, CSS, and JS                                |
+| `static/vendor/chartjs/`    | Chart.js 4.4.7 (MIT), so the dashboard works offline       |
 | `tests/`                    | pytest suite                                               |
 
 Each request produces two JSON lines that share a `request_id`:
@@ -68,12 +71,15 @@ The response line is written after the last body chunk is sent, so `duration_ms`
 Things worth knowing:
 
 - The dashboard's own routes (`/`, `/static/*`, `/api/*`) are marked `opt={"skip_logging": True}`. Otherwise its polling would dominate the log.
-- `authorization`, `cookie`, and similar headers are stored as `[redacted]`.
+- A header or query parameter is stored as `[redacted]` when its name contains `auth`, `cookie`, `token`, `secret`, `key`, `session`, `passw`, `credential`, or `signature` (case-insensitive). That covers `Authorization`, `Cookie`, `X-Api-Key`, `?access_token=` and the like, but a secret under some other name is stored as sent. Adjust `SENSITIVE_NAME_PARTS` in `app/logging_middleware.py` to fit your app.
 - The middleware writes to SQLite synchronously on the event loop. That takes well under a millisecond for a demo, but a high-traffic service should use a queue and a writer thread.
 - On startup, entries older than 30 days (the History tab's widest range) are deleted.
 - Litestar's own logging config is disabled so the terminal shows plain JSON lines. uvicorn's access log is off because the middleware already logs each request.
 
 ## Using it in your own app
+
+> [!WARNING]
+> The dashboard (`/`) and its API (`/api/entries`, `/api/stats`) have no authentication. That is fine for the demo, which only listens on `127.0.0.1`, so only your machine can reach it. If you do anything other than run it locally, such as deploying it, binding it to another address, or adding the dashboard to your own app, put authentication in front of those routes first. Otherwise anyone who can reach the server can read your traffic logs.
 
 Copy `app/store.py` and `app/logging_middleware.py`, create a `LogStore` in your app's startup hook as `app.state.store`, and add `RequestLoggingMiddleware()` to `middleware=[...]`. Add `app/dashboard_api.py` and `static/` to get the dashboard.
 
@@ -81,7 +87,7 @@ Copy `app/store.py` and `app/logging_middleware.py`, create a `LogStore` in your
 
 ```sh
 make test
-make lint-check 
+make lint-check
 make format-check
 ```
 

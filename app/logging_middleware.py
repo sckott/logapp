@@ -1,5 +1,5 @@
 """ASGI middleware that records one request line and one response line per
-HTTP call, in the same structured shape the dashboard already understands.
+HTTP call.
 
 Request line:   event="HTTP Request",  method, path, headers, request_id
 Response line:  event="HTTP Response", method, path, status_code, duration_ms,
@@ -20,6 +20,7 @@ import logging
 import time
 import uuid
 from typing import Any
+from urllib.parse import unquote_plus
 
 from litestar.enums import ScopeType
 from litestar.middleware import ASGIMiddleware
@@ -29,8 +30,26 @@ from store import LogStore
 
 access_logger = logging.getLogger("logapp.access")
 
-# Never persist credentials, even in a local demo database.
-REDACTED_HEADERS = {"authorization", "cookie", "set-cookie", "proxy-authorization"}
+# Never persist credentials, even in a local demo database. A header or query
+# parameter is redacted when its name contains any of these (case-insensitive),
+# e.g. Authorization, Cookie, X-Api-Key, X-Auth-Token, ?access_token=, ?apikey=.
+SENSITIVE_NAME_PARTS = (
+    "auth",
+    "cookie",
+    "token",
+    "secret",
+    "key",
+    "session",
+    "passw",
+    "credential",
+    "signature",
+)
+REDACTED = "[redacted]"
+
+
+def _is_sensitive(name: str) -> bool:
+    name = name.lower()
+    return any(part in name for part in SENSITIVE_NAME_PARTS)
 
 
 def _level_for(status_code: int) -> str:
@@ -45,10 +64,20 @@ def _headers(scope: Scope) -> dict[str, str]:
     out: dict[str, str] = {}
     for raw_name, raw_value in scope.get("headers", []):
         name = raw_name.decode("latin-1").lower()
-        out[name] = (
-            "[redacted]" if name in REDACTED_HEADERS else raw_value.decode("latin-1")
-        )
+        out[name] = REDACTED if _is_sensitive(name) else raw_value.decode("latin-1")
     return out
+
+
+def _redact_query(query: str) -> str:
+    """Replace the values of sensitive query parameters, leaving everything
+    else exactly as the client sent it."""
+    parts = []
+    for pair in query.split("&"):
+        name, sep, _ = pair.partition("=")
+        if sep and _is_sensitive(unquote_plus(name)):
+            pair = f"{name}={REDACTED}"
+        parts.append(pair)
+    return "&".join(parts)
 
 
 class RequestLoggingMiddleware(ASGIMiddleware):
@@ -91,7 +120,7 @@ class RequestLoggingMiddleware(ASGIMiddleware):
         }
         query = scope.get("query_string", b"").decode("latin-1")
         if query:
-            request_entry["query"] = query
+            request_entry["query"] = _redact_query(query)
         self._emit(store, request_entry)
 
         started = time.perf_counter()

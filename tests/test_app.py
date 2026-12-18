@@ -1,4 +1,5 @@
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -51,16 +52,36 @@ def test_dashboard_traffic_is_not_logged(client):
     assert entries(client) == []
 
 
+def test_chart_js_is_served_locally(client):
+    assert "https://" not in client.get("/").text
+    r = client.get("/static/vendor/chartjs/chart.umd.js")
+    assert r.status_code == 200
+    assert "Chart.js v4.4.7" in r.text
+
+
 def test_server_errors_are_logged(client):
     for _ in range(40):  # /flaky fails ~30% of the time
         client.get("/flaky")
     assert any(e["status_code"] == 500 for e in entries(client, event="response"))
 
 
-def test_authorization_header_is_redacted(client):
-    client.get("/health", headers={"Authorization": "Bearer secret"})
+def test_sensitive_headers_and_query_params_are_redacted(client):
+    client.get(
+        "/health?access_token=q-hidden&page=2&API_KEY=k-hidden",
+        headers={
+            "Authorization": "Bearer h-hidden",
+            "X-Api-Key": "x-hidden",
+            "X-Auth-Token": "t-hidden",
+            "User-Agent": "tester/1",
+        },
+    )
     rows = client.app.state.store.query("SELECT log FROM log_entries")
-    assert all("secret" not in raw for (raw,) in rows)
+    assert all("hidden" not in raw for (raw,) in rows)
+
+    request = json.loads(rows[0][0])
+    assert request["headers"]["x-api-key"] == "[redacted]"
+    assert request["headers"]["user-agent"] == "tester/1"
+    assert request["query"] == "access_token=[redacted]&page=2&API_KEY=[redacted]"
 
 
 def test_filters_and_stats(client):
