@@ -1,0 +1,27 @@
+[project]
+name = "logapp"
+version = "0.1.0"
+description = "A small web app that logs its own traffic and shows it in a built-in dashboard"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx2>=2.18.1",
+    "litestar[standard]>=2.25.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+src = ["app"]
+
+[tool.ty.environment]
+# The app modules import each other as top-level modules (`import server`),
+# and the tests put app/ on sys.path to do the same.
+root = ["app"]

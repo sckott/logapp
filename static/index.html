@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>logapp logs</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>logapp logs</h1>
+    <nav class="tabs" id="view-tabs">
+      <button class="tab-btn active" type="button" data-view="live">Live</button>
+      <button class="tab-btn" type="button" data-view="history">History</button>
+    </nav>
+  </header>
+
+  <section id="view-live" class="view active">
+    <div class="controls-row">
+      <label>
+        Refresh
+        <select id="refresh-interval">
+          <option value="2000">2s</option>
+          <option value="3000" selected>3s</option>
+          <option value="5000">5s</option>
+          <option value="10000">10s</option>
+        </select>
+      </label>
+      <label>
+        Window
+        <select id="window-minutes">
+          <option value="5">5m</option>
+          <option value="15" selected>15m</option>
+          <option value="30">30m</option>
+          <option value="60">1h</option>
+          <option value="180">3h</option>
+        </select>
+      </label>
+      <button id="pause-btn" type="button">Pause</button>
+      <span id="status-indicator" class="status-indicator" title="connection status"></span>
+    </div>
+
+    <section class="filters">
+      <input id="filter-path" type="text" placeholder="path contains..." />
+      <input id="filter-status" type="text" placeholder="status (200, 4xx, >=400)" />
+      <input id="filter-user-agent" type="text" placeholder="user agent contains..." />
+      <button id="clear-filters-btn" type="button">Clear</button>
+    </section>
+
+    <section class="summary" id="summary-bar">
+      <div class="summary-stat">
+        <span class="summary-value" id="stat-total">0</span>
+        <span class="summary-label">requests</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="stat-errors">0</span>
+        <span class="summary-label">errors</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="stat-error-rate">0%</span>
+        <span class="summary-label">error rate</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="stat-latency">&ndash;</span>
+        <span class="summary-label">avg latency</span>
+      </div>
+    </section>
+
+    <section class="charts">
+      <div class="chart-card chart-card-main">
+        <h2>Requests over time &mdash; by status</h2>
+        <canvas id="chart-main" height="110"></canvas>
+      </div>
+      <div class="chart-card">
+        <h2>Response time</h2>
+        <canvas id="chart-latency" height="70"></canvas>
+      </div>
+    </section>
+
+    <section class="log-panel">
+      <div class="chart-card">
+        <h2>Recent responses (newest first)</h2>
+        <div id="log-scroll" class="log-scroll">
+          <table id="log-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Status</th>
+                <th>Method</th>
+                <th>Path</th>
+                <th>User Agent</th>
+                <th>Request ID</th>
+              </tr>
+            </thead>
+            <tbody id="log-body"></tbody>
+          </table>
+          <p id="empty-state" class="empty-state">No matching log lines yet.</p>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="view-history" class="view">
+    <div class="controls-row">
+      <label>
+        Range
+        <select id="history-range">
+          <option value="1440">Last 24h</option>
+          <option value="4320">Last 3 days</option>
+          <option value="10080" selected>Last 7 days</option>
+          <option value="20160">Last 14 days</option>
+          <option value="43200">Last 30 days</option>
+        </select>
+      </label>
+      <label>
+        Granularity
+        <select id="history-granularity">
+          <option value="auto" selected>Auto</option>
+          <option value="300">5m</option>
+          <option value="900">15m</option>
+          <option value="1800">30m</option>
+          <option value="3600">1h</option>
+          <option value="10800">3h</option>
+          <option value="21600">6h</option>
+          <option value="86400">1d</option>
+        </select>
+      </label>
+      <label>
+        Auto-refresh
+        <select id="history-refresh-interval">
+          <option value="0" selected>Off</option>
+          <option value="30000">30s</option>
+          <option value="60000">1m</option>
+          <option value="300000">5m</option>
+        </select>
+      </label>
+      <button id="history-refresh-btn" type="button">Refresh</button>
+      <span id="history-status-indicator" class="status-indicator" title="connection status"></span>
+    </div>
+
+    <section class="filters">
+      <input id="history-filter-path" type="text" placeholder="path contains..." />
+      <input id="history-filter-status" type="text" placeholder="status (200, 4xx, >=400)" />
+      <input id="history-filter-user-agent" type="text" placeholder="user agent contains..." />
+      <button id="history-clear-filters-btn" type="button">Clear</button>
+    </section>
+
+    <section class="summary" id="history-summary-bar">
+      <div class="summary-stat">
+        <span class="summary-value" id="history-stat-total">0</span>
+        <span class="summary-label">requests</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="history-stat-errors">0</span>
+        <span class="summary-label">errors</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="history-stat-error-rate">0%</span>
+        <span class="summary-label">error rate</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="history-stat-latency">&ndash;</span>
+        <span class="summary-label">avg latency</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="history-stat-p50">&ndash;</span>
+        <span class="summary-label">p50 latency</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="history-stat-p95">&ndash;</span>
+        <span class="summary-label">p95 latency</span>
+      </div>
+      <div class="summary-stat">
+        <span class="summary-value" id="history-stat-p99">&ndash;</span>
+        <span class="summary-label">p99 latency</span>
+      </div>
+    </section>
+
+    <section class="charts">
+      <div class="chart-card chart-card-main">
+        <h2>Requests over time &mdash; by status</h2>
+        <canvas id="history-chart-main" height="110"></canvas>
+      </div>
+      <div class="chart-card">
+        <h2>Average latency over time</h2>
+        <canvas id="history-chart-latency" height="70"></canvas>
+      </div>
+    </section>
+
+    <section class="panel-grid">
+      <div class="chart-card">
+        <h2>Top paths</h2>
+        <div class="table-scroll">
+          <table id="history-top-paths-table">
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Requests</th>
+                <th>Errors</th>
+                <th>Error rate</th>
+                <th>Avg latency</th>
+              </tr>
+            </thead>
+            <tbody id="history-top-paths-body"></tbody>
+          </table>
+          <p id="history-top-paths-empty" class="empty-state">No data yet.</p>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h2>Top user agents</h2>
+        <div class="table-scroll">
+          <table id="history-top-agents-table">
+            <thead>
+              <tr>
+                <th>User agent</th>
+                <th>Requests</th>
+                <th>Errors</th>
+                <th>Error rate</th>
+              </tr>
+            </thead>
+            <tbody id="history-top-agents-body"></tbody>
+          </table>
+          <p id="history-top-agents-empty" class="empty-state">No data yet.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="log-panel">
+      <div class="chart-card">
+        <h2>Matching entries in range (newest first)</h2>
+        <div id="history-log-scroll" class="log-scroll">
+          <table id="history-log-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Status</th>
+                <th>Method</th>
+                <th>Path</th>
+                <th>User Agent</th>
+                <th>Request ID</th>
+              </tr>
+            </thead>
+            <tbody id="history-log-body"></tbody>
+          </table>
+          <p id="history-empty-state" class="empty-state">No matching log lines yet.</p>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
